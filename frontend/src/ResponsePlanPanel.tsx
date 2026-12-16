@@ -12,12 +12,14 @@ export function ResponsePlanPanel({
   disabled,
   apiUrl,
   onSelect,
+  onPlan,
 }: {
   cityState: PlanningCityState | null;
   elapsedMinutes: number;
   disabled: boolean;
   apiUrl: string;
   onSelect: (nodeId: string) => void;
+  onPlan?: (plan: ResponsePlan) => void;
 }) {
   const [plan, setPlan] = useState<ResponsePlan | null>(null);
   const [pending, setPending] = useState(false);
@@ -68,7 +70,10 @@ export function ResponsePlanPanel({
           ?.scenario_id !== cityState.scenario_id
       )
         throw new Error("Invalid response plan");
-      if (!controller.signal.aborted) setPlan(payload as ResponsePlan);
+      if (!controller.signal.aborted) {
+        setPlan(payload as ResponsePlan);
+        onPlan?.(payload as ResponsePlan);
+      }
     } catch (cause) {
       if (!controller.signal.aborted)
         setError(

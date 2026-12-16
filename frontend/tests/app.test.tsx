@@ -239,6 +239,65 @@ function button(container: Element, name: string) {
   );
 }
 
+test("response replay uses the shared clock, event feed, and reset controls", async () => {
+  const resources = {
+    mobile_generators: 0,
+    fuel_gallons: 0,
+    electrical_crews: 0,
+    traffic_crews: 0,
+    emergency_vehicles: 0,
+    response_personnel: 0,
+  };
+  const outcomes = {
+    critical_failures: 1,
+    people_affected: 1200,
+    hospital_downtime_minutes: 0,
+    system_risk: 60,
+    recovery_time_minutes: null,
+    remaining_impaired_nodes: 2,
+    resource_utilization: resources,
+  };
+  const comparison = {
+    comparison_id: "replay-id",
+    response_result: result,
+    baseline: { pristine_state: snapshot },
+    summary: { baseline: outcomes, response: outcomes, assumptions: [] },
+  };
+  let requested = false;
+  const app = await mount(async (input, options) => {
+    const url = String(input);
+    if (url.endsWith("/counterfactual/comparisons")) {
+      requested = true;
+      assert.equal(options?.method, "POST");
+      return response(comparison) as Response;
+    }
+    return response(url.endsWith("/risk") ? riskRanking : snapshot) as Response;
+  });
+  try {
+    await click(button(app.container, "APPLY RESPONSE & REPLAY"));
+    assert.equal(requested, true);
+    assert.match(app.container.textContent ?? "", /RESPONSE SIMULATION CLOCK/);
+    assert.match(app.container.textContent ?? "", /Before and after response/);
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 700));
+    });
+    assert.match(
+      app.container.querySelector(".event-feed")?.textContent ??
+        app.container.textContent ??
+        "",
+      /Grid pressure spread/,
+    );
+    await click(button(app.container, "Pause"));
+    await click(button(app.container, "Reset"));
+    assert.doesNotMatch(
+      app.container.textContent ?? "",
+      /Before and after response/,
+    );
+  } finally {
+    await app.cleanup();
+  }
+});
+
 test("renders API nodes on the map and shows selected details", async () => {
   const app = await mount(
     async (input) =>

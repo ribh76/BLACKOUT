@@ -450,9 +450,9 @@ Prove that the recommended response changes the outcome instead of merely soundi
 3. Reset to the exact same initial state and verify snapshot equivalence before starting the response run.-
 4. Generate or load the recommended intervention plan and validate it against the available resources.-
 5. Apply the intervention plan to the cloned state through the simulator.-
-6. Run the response simulation with the same scenario parameters and simulation horizon.
-7. Store both results under a shared comparison ID with explicit scenario and engine versions.
-8. Compare critical failures, people affected, hospital downtime, system risk, recovery time, and resource utilization.
+6. Run the response simulation with the same scenario parameters and simulation horizon.-
+7. Store both results under a shared comparison ID with explicit scenario and engine versions.-
+8. Compare critical failures, people affected, hospital downtime, system risk, recovery time, and resource utilization.-
 9. Add `APPLY RESPONSE & REPLAY` to the UI and animate the response run using the same event renderer as the baseline.
 10. Add a before/after summary with absolute and percentage improvement, including a warning when an intervention produces no improvement.
 11. Test that baseline and response runs share identical initial conditions and that results are reproducible across repeated executions.

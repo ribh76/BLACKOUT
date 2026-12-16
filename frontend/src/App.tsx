@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import { ResponsePlanPanel } from "./ResponsePlanPanel";
+import { ComparisonPanel } from "./ComparisonPanel";
+import type { Comparison } from "./ComparisonPanel";
 import { isPlanningState } from "./optimization";
 import type { PlanningCityState } from "./optimization";
 import { CascadeExplorer } from "./CascadeExplorer";
@@ -209,6 +211,9 @@ function CityMap({
   );
 }
 export function App() {
+  const replayPlanId = useRef<string | null>(null);
+  const [comparison, setComparison] = useState<Comparison | null>(null);
+  const [runMode, setRunMode] = useState("Baseline");
   const [snapshot, setSnapshot] = useState<InfrastructureSnapshot | null>(null);
   const [planningState, setPlanningState] = useState<PlanningCityState | null>(
     null,
@@ -348,7 +353,7 @@ export function App() {
     return () => controller.abort();
   }, [snapshot, riskRefreshKey]);
 
-  const runSimulation = async () => {
+  const runSimulation = async (responseReplay = false) => {
     if (
       !snapshot ||
       requestRef.current ||
@@ -363,6 +368,8 @@ export function App() {
     const controller = new AbortController();
     requestRef.current = { kind: "simulate", controller };
     setSimulationError(null);
+    setComparison(null);
+    setRunMode(responseReplay ? "Response" : "Baseline");
     setPhase("loading");
     setPlanningState(null);
     setPlanningStates({});
@@ -377,12 +384,28 @@ export function App() {
     setSelectedId(null);
     try {
       const response = await fetch(
-        `${apiUrl}/api/scenarios/${SCENARIO_ID}/simulate`,
-        { method: "POST", signal: controller.signal },
+        `${apiUrl}/api/scenarios/${SCENARIO_ID}/${responseReplay ? "counterfactual/comparisons" : "simulate"}`,
+        {
+          method: "POST",
+          signal: controller.signal,
+          ...(responseReplay
+            ? {
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(
+                  replayPlanId.current
+                    ? { optimization_run_id: replayPlanId.current }
+                    : {},
+                ),
+              }
+            : {}),
+        },
       );
       if (!response.ok)
         throw new Error(`Simulation API returned ${response.status}`);
-      const result = (await response.json()) as SimulationResult;
+      const payload = await response.json();
+      const result = (
+        responseReplay ? payload.response_result : payload
+      ) as SimulationResult;
       if (
         !Array.isArray(result.events) ||
         !Array.isArray(result.states) ||
@@ -395,6 +418,12 @@ export function App() {
         throw new Error("Invalid simulation response");
       }
       if (generation !== generationRef.current) return;
+      if (responseReplay) {
+        if (!payload.summary || !payload.comparison_id)
+          throw new Error("Invalid comparison response");
+        setComparison(payload as Comparison);
+        setNodes(payload.baseline.pristine_state.nodes);
+      }
       const playback = buildPlaybackSteps(result);
       if (!result.risk_rankings?.["0"]?.nodes)
         throw new Error("Simulation response is missing risk rankings");
@@ -445,6 +474,8 @@ export function App() {
     const controller = new AbortController();
     requestRef.current = { kind: "reset", controller };
     setPhase("resetting");
+    setComparison(null);
+    replayPlanId.current = null;
     setPlanningState(null);
     setPlanningStates({});
     setSimulationError(null);
@@ -620,7 +651,7 @@ export function App() {
       </section>
       <section className="simulation-controls" aria-label="Simulation controls">
         <div className="clock">
-          <span>SIMULATION CLOCK</span>
+          <span>{runMode.toUpperCase()} SIMULATION CLOCK</span>
           <strong>
             T+{elapsedMinutes}
             <small> MIN</small>
@@ -642,10 +673,17 @@ export function App() {
         <div className="control-buttons">
           <button
             className="simulate-button"
-            onClick={runSimulation}
+            onClick={() => runSimulation()}
             disabled={!canRun}
           >
             {phase === "loading" ? "SIMULATING…" : "SIMULATE BLACKOUT"}
+          </button>
+          <button
+            className="simulate-button"
+            onClick={() => runSimulation(true)}
+            disabled={!canRun}
+          >
+            APPLY RESPONSE &amp; REPLAY
           </button>
           {phase === "running" && (
             <button className="secondary-button" onClick={pausePlayback}>
@@ -700,6 +738,7 @@ export function App() {
           <small>highest backend simulated asset score</small>
         </div>
       </section>
+      {comparison && <ComparisonPanel comparison={comparison} />}
       <ResponsePlanPanel
         cityState={planningState}
         elapsedMinutes={elapsedMinutes}
@@ -708,6 +747,13 @@ export function App() {
         }
         apiUrl={apiUrl}
         onSelect={selectNode}
+        onPlan={(plan) => {
+          replayPlanId.current =
+            elapsedMinutes === 0 &&
+            feed.some((event) => event.cause === "INITIAL_SCENARIO_EVENT")
+              ? plan.run_id
+              : null;
+        }}
       />
       <section className="risk-panel" aria-label="Critical Infrastructure">
         <div className="risk-heading">
