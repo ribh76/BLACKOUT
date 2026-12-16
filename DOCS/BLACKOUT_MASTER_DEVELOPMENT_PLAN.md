@@ -453,10 +453,10 @@ Prove that the recommended response changes the outcome instead of merely soundi
 6. Run the response simulation with the same scenario parameters and simulation horizon.-
 7. Store both results under a shared comparison ID with explicit scenario and engine versions.-
 8. Compare critical failures, people affected, hospital downtime, system risk, recovery time, and resource utilization.-
-9. Add `APPLY RESPONSE & REPLAY` to the UI and animate the response run using the same event renderer as the baseline.
-10. Add a before/after summary with absolute and percentage improvement, including a warning when an intervention produces no improvement.
-11. Test that baseline and response runs share identical initial conditions and that results are reproducible across repeated executions.
-12. Preserve both timelines for later AI explanations, screenshots, debugging, and demo recording.
+9. Add `APPLY RESPONSE & REPLAY` to the UI and animate the response run using the same event renderer as the baseline.-
+10. Add a before/after summary with absolute and percentage improvement, including a warning when an intervention produces no improvement.-
+11. Test that baseline and response runs share identical initial conditions and that results are reproducible across repeated executions.-
+12. Preserve both timelines for later AI explanations, screenshots, debugging, and demo recording.-
 
 ### Exit condition
 

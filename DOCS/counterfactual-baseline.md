@@ -42,3 +42,16 @@ utilization lists reserved units for each inventory type, zero for the baseline
 and the sum of selected action costs for the response. The `improvement` fields
 subtract response harm from baseline harm, so a positive number means less harm.
 When either run has no observed recovery, recovery-time improvement is `null`.
+
+Each comparison embeds both complete timelines, including ordered events,
+tick snapshots, risk rankings, final states, and metrics. Resetting the live
+scenario or generating another comparison does not overwrite them. Retrieve
+the comparison JSON by ID for later explanations, debugging, or replay capture;
+keep the SQLite database when moving or backing up the application.
+
+Reproducibility tests run the heuristic and automatic planner three times across
+application lifecycles, compare the complete results and summaries, verify
+identical initial conditions, and retrieve every earlier comparison after reset.
+Response T+0 reserves the selected actions' resources; adding that reservation
+back must reproduce the baseline T+0 inventory exactly. Determinism applies to
+the same scenario, engine, runtime, and solver configuration.
