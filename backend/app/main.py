@@ -5,6 +5,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.ai.factory import create_ai_provider
 from app.api.counterfactual import router as counterfactual_router
 from app.api.health import router as health_router
 from app.api.infrastructure import router as infrastructure_router
@@ -22,6 +23,7 @@ from app.services.scenarios import ScenarioStore, load_scenario
 
 @asynccontextmanager
 async def lifespan(application: FastAPI):
+    application.state.ai_provider = create_ai_provider(settings)
     city = load_city()
     dependencies = load_dependencies(city)
     application.state.city_data = city

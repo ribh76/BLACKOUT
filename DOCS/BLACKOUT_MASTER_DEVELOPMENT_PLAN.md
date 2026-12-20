@@ -510,7 +510,7 @@ Make Blackout independent of any one model vendor while keeping all core outcome
 5. Add a stub or interface-compatible `NebiusNemotronProvider` so the competition integration has a clear insertion point.-
 6. Keep prompts, model names, temperature, timeouts, and token limits in configuration rather than scattered through routes.-
 7. Add retry, timeout, malformed-output, and provider-unavailable handling with user-facing exceptions instead of deterministic fallback responses.-
-8. Log provider name, request purpose, latency, status, and run ID without logging secrets or unnecessary sensitive content.
+8. Log provider name, request purpose, latency, status, and run ID without logging secrets or unnecessary sensitive content.-
 9. Add tests using a fake provider so the application can be tested without consuming API credits.
 10. Verify that disabling AI does not disable simulation, risk scoring, optimization, counterfactual replay, or the public demo.
 

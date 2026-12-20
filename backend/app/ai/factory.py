@@ -4,6 +4,7 @@ from typing import Any
 
 from app.ai.anthropic import AnthropicProvider
 from app.ai.config import AI_FALLBACKS, AI_PROMPTS, AIRequestConfig
+from app.ai.fake import FakeAIProvider
 from app.ai.fallback import DeterministicFallbackProvider, UnavailableAIProvider
 from app.ai.nebius_nemotron import NebiusNemotronProvider
 from app.ai.provider import AIProvider
@@ -26,6 +27,10 @@ def create_ai_provider(
         )
         return ResilientAIProvider(primary, configured_fallback)
 
+    if configuration.ai_provider == "fake":
+        return with_resilience(FakeAIProvider())
+    if configuration.ai_provider in {"disabled", "none", "off"}:
+        return with_resilience(UnavailableAIProvider("disabled"))
     if configuration.ai_provider in {"nebius", "nebius_nemotron"}:
         return with_resilience(
             NebiusNemotronProvider(
