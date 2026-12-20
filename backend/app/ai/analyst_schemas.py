@@ -40,7 +40,7 @@ InvestigationStep = Literal[
 
 
 class AnalystModel(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True)
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
 
 
 class InvestigationRequest(AnalystModel):
@@ -88,7 +88,50 @@ class RecommendationStatement(AnalystModel):
         "observed_fact", "calculated_metric", "assumption", "recommendation"
     ]
     text: str = Field(min_length=1, max_length=1200)
+    evidence_ids: tuple[str, ...] = Field(min_length=1, max_length=10, strict=False)
     citations: list[ToolCitation] = Field(min_length=1, max_length=10)
+
+
+class ModelEvidenceFact(AnalystModel):
+    """One immutable, compact fact allowed across the model intake boundary."""
+
+    fact_id: str = Field(min_length=1, max_length=100, pattern=r"\S")
+    category: Literal["observed_fact", "calculated_metric", "assumption"]
+    statement: str = Field(min_length=1, max_length=1200)
+    citation: ToolCitation
+
+
+class AnalystModelInput(AnalystModel):
+    """Read-only evidence projection; never accepts mutable simulator objects."""
+
+    run_id: str = Field(min_length=1, max_length=200, pattern=r"\S")
+    source_timestamp: datetime = Field(strict=False)
+    allowed_intervention_ids: tuple[str, ...] = Field(strict=False)
+    evidence: tuple[ModelEvidenceFact, ...] = Field(
+        min_length=1, max_length=30, strict=False
+    )
+
+    @model_validator(mode="after")
+    def validate_evidence(self) -> "AnalystModelInput":
+        if (
+            self.source_timestamp.tzinfo is None
+            or self.source_timestamp.utcoffset() is None
+        ):
+            raise ValueError("source_timestamp must include a timezone")
+        fact_ids = [fact.fact_id for fact in self.evidence]
+        if len(fact_ids) != len(set(fact_ids)):
+            raise ValueError("model evidence fact IDs must be unique")
+        if len(self.allowed_intervention_ids) != len(
+            set(self.allowed_intervention_ids)
+        ):
+            raise ValueError("allowed intervention IDs must be unique")
+        for fact in self.evidence:
+            if (
+                fact.citation.run_id != self.run_id
+                or fact.citation.source_timestamp != self.source_timestamp
+            ):
+                raise ValueError("model evidence must come from the intake run")
+        return self
 
 
 class ResponseRecommendation(AnalystModel):
@@ -98,6 +141,60 @@ class ResponseRecommendation(AnalystModel):
     statements: list[RecommendationStatement] = Field(min_length=1, max_length=20)
     uncertainty: str = Field(min_length=1, max_length=1200)
 
+    @model_validator(mode="after")
+    def require_distinct_sections(self) -> "ResponseRecommendation":
+        required = {
+            "observed_fact",
+            "calculated_metric",
+            "assumption",
+            "recommendation",
+        }
+        if {statement.category for statement in self.statements} != required:
+            raise ValueError(
+                "recommendation must distinguish observed facts, calculated "
+                "metrics, assumptions, and recommendations"
+            )
+        if len(self.intervention_ids) != len(set(self.intervention_ids)):
+            raise ValueError("recommended intervention IDs must be unique")
+        return self
+
+
+def validate_model_output(
+    model_input: AnalystModelInput,
+    payload: ResponseRecommendation | dict[str, object],
+) -> ResponseRecommendation:
+    """Validate model output only against evidence and actions it was given."""
+
+    output = (
+        payload
+        if isinstance(payload, ResponseRecommendation)
+        else ResponseRecommendation.model_validate(payload)
+    )
+    allowed_actions = set(model_input.allowed_intervention_ids)
+    if any(action_id not in allowed_actions for action_id in output.intervention_ids):
+        raise ValueError("model recommended an intervention outside its intake")
+    if set(output.intervention_ids) != allowed_actions:
+        raise ValueError("model output must preserve the tested intervention set")
+    evidence = {fact.fact_id: fact for fact in model_input.evidence}
+    for statement in output.statements:
+        if any(fact_id not in evidence for fact_id in statement.evidence_ids):
+            raise ValueError("model cited evidence outside its intake")
+        if statement.category != "recommendation" and any(
+            evidence[fact_id].category != statement.category
+            for fact_id in statement.evidence_ids
+        ):
+            raise ValueError("model statement category does not match its evidence")
+        expected_citations = {
+            evidence[fact_id].citation.model_dump_json()
+            for fact_id in statement.evidence_ids
+        }
+        supplied_citations = {
+            citation.model_dump_json() for citation in statement.citations
+        }
+        if supplied_citations != expected_citations:
+            raise ValueError("model citations do not match cited intake evidence")
+    return output
+
 
 class InvestigationResult(AnalystModel):
     schema_version: Literal[1] = 1
@@ -106,6 +203,7 @@ class InvestigationResult(AnalystModel):
     status: Literal["completed", "no_viable_plan"]
     focus_node_id: str
     activities: list[ToolActivity] = Field(min_length=5, max_length=7)
+    model_input: AnalystModelInput
     recommendation: ResponseRecommendation
 
     @model_validator(mode="after")
@@ -136,13 +234,24 @@ class InvestigationResult(AnalystModel):
                 or activity.result.source_timestamp != self.source_timestamp
             ):
                 raise ValueError("all tool results must use the investigation snapshot")
+        if (
+            self.model_input.run_id != self.run_id
+            or self.model_input.source_timestamp != self.source_timestamp
+        ):
+            raise ValueError("model intake must use the investigation snapshot")
+        activity_tools = {activity.tool_name for activity in self.activities}
+        if any(
+            fact.citation.tool_name not in activity_tools
+            for fact in self.model_input.evidence
+        ):
+            raise ValueError("model intake cites a tool outside this run")
+        validate_model_output(self.model_input, self.recommendation)
         for statement in self.recommendation.statements:
             for citation in statement.citations:
                 if (
                     citation.run_id != self.run_id
                     or citation.source_timestamp != self.source_timestamp
-                    or citation.tool_name
-                    not in {activity.tool_name for activity in self.activities}
+                    or citation.tool_name not in activity_tools
                 ):
                     raise ValueError("recommendation citation is outside this run")
         return self
