@@ -25,7 +25,8 @@ class Settings:
     ai_max_retries: int
     ai_fallback_enabled: bool
     nebius_api_key: str | None
-    nebius_base_url: str | None
+    nebius_model: str
+    nebius_base_url: str
     cors_origins: tuple[str, ...]
 
     @classmethod
@@ -40,7 +41,12 @@ class Settings:
             ai_max_retries=int(os.getenv("AI_MAX_RETRIES", "2")),
             ai_fallback_enabled=_environment_bool("AI_FALLBACK_ENABLED", True),
             nebius_api_key=os.getenv("NEBIUS_API_KEY") or None,
-            nebius_base_url=os.getenv("NEBIUS_BASE_URL") or None,
+            nebius_model=os.getenv(
+                "NEBIUS_MODEL", "nvidia/Nemotron-3_5-Lightning"
+            ),
+            nebius_base_url=os.getenv(
+                "NEBIUS_BASE_URL", "https://api.tokenfactory.nebius.com/v1/"
+            ),
             cors_origins=tuple(
                 origin.strip()
                 for origin in os.getenv(

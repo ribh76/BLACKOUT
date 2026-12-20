@@ -58,6 +58,22 @@ make frontend
 The backend health check is available at http://localhost:8000/api/health and
 the frontend at http://localhost:5173.
 
+To use Nebius Nemotron for backend AI explanations, set these variables only in
+the backend process environment (never in Vite variables or browser code):
+
+```bash
+AI_PROVIDER=nebius
+NEBIUS_API_KEY=<token-factory-api-key>
+# Optional overrides:
+NEBIUS_MODEL=nvidia/Nemotron-3_5-Lightning
+NEBIUS_BASE_URL=https://api.tokenfactory.nebius.com/v1/
+```
+
+The global Token Factory endpoint is the default. Use `NEBIUS_BASE_URL` for the
+regional URL shown by a public model endpoint or for a dedicated deployment.
+The API key is attached to outbound requests by the backend and is not included
+in application responses or request logs.
+
 The City view loads all infrastructure assets from the backend. It uses
 OpenStreetMap tiles by default. To use Mapbox dark tiles, set
 `VITE_MAPBOX_ACCESS_TOKEN` in `frontend/.env.local` before starting Vite.

@@ -32,10 +32,23 @@ def create_ai_provider(
     if configuration.ai_provider in {"disabled", "none", "off"}:
         return with_resilience(UnavailableAIProvider("disabled"))
     if configuration.ai_provider in {"nebius", "nebius_nemotron"}:
+        if not configuration.nebius_api_key:
+            if configuration.ai_fallback_enabled:
+                return with_resilience(UnavailableAIProvider("nebius_nemotron"))
+            raise AIProviderConfigurationError(
+                "NEBIUS_API_KEY is required when AI_PROVIDER=nebius"
+            )
         return with_resilience(
             NebiusNemotronProvider(
                 api_key=configuration.nebius_api_key,
                 base_url=configuration.nebius_base_url,
+                request_config=AIRequestConfig(
+                    model=configuration.nebius_model,
+                    max_tokens=configuration.ai_max_tokens,
+                    timeout_seconds=configuration.ai_timeout_seconds,
+                    max_retries=configuration.ai_max_retries,
+                ),
+                prompts=AI_PROMPTS,
                 client=client,
             )
         )

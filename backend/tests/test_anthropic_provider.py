@@ -52,7 +52,8 @@ def configuration(**updates) -> Settings:
         "ai_max_retries": 0,
         "ai_fallback_enabled": True,
         "nebius_api_key": None,
-        "nebius_base_url": None,
+        "nebius_model": "nvidia/Nemotron-3_5-Lightning",
+        "nebius_base_url": "https://api.tokenfactory.nebius.com/v1/",
         "cors_origins": ("http://localhost:5173",),
     }
     values.update(updates)

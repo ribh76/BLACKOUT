@@ -538,8 +538,8 @@ Allow a model to investigate Blackout through verified tools rather than halluci
 7. Prevent the model from directly mutating city state, resource inventory, or simulation results.-
 8. Add a conversation panel with loading, tool-call, completion, refusal, and error states.-
 9. Display the underlying tool activity so users can see that the agent actually investigated the city.- 
-10. Add evaluation fixtures for questions such as “Why is Hospital A at risk?” and “What happens if the generator goes to Shelter B instead?”
-11. Test that unsupported questions receive a bounded response instead of invented infrastructure facts.
+10. Add evaluation fixtures for questions such as “Why is Hospital A at risk?” and “What happens if the generator goes to Shelter B instead?”-
+11. Test that unsupported questions receive a bounded response instead of invented infrastructure facts.-
 
 ### Exit condition
 
@@ -556,8 +556,8 @@ Turn the provider-neutral analyst into the NVIDIA/Nebius-specific competition fe
 
 ### Actions
 
-1. Confirm the accepted Nebius access path, model availability, endpoint, authentication requirements, rate limits, and submission rules before implementation.
-2. Implement `NebiusNemotronProvider` behind the existing provider interface and keep credentials server-side.
+1. Confirm the accepted Nebius access path, model availability, endpoint, authentication requirements, rate limits, and submission rules before implementation.-
+2. Implement `NebiusNemotronProvider` behind the existing provider interface and keep credentials server-side.-
 3. Configure the appropriate Nemotron model, context limits, timeout, retry policy, and structured-output strategy.
 4. Implement tool-calling or the closest supported controlled orchestration pattern through FastAPI functions.
 5. Give Nemotron access to the same simulator-backed tools used by the analyst prototype.
