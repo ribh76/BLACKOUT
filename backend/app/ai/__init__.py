@@ -1,6 +1,7 @@
 """Provider-independent application intelligence contracts."""
 
 from app.ai.anthropic import AnthropicProvider
+from app.ai.config import ANALYST_SYSTEM_PROMPT
 from app.ai.factory import create_ai_provider
 from app.ai.fake import FakeAIProvider
 from app.ai.fallback import DeterministicFallbackProvider
@@ -11,6 +12,7 @@ from app.ai.tools import CONTROLLED_TOOLS, ControlledToolRegistry
 
 __all__ = [
     "AIProvider",
+    "ANALYST_SYSTEM_PROMPT",
     "AnthropicProvider",
     "DeterministicFallbackProvider",
     "FakeAIProvider",
