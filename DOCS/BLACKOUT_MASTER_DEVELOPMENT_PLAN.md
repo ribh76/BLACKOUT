@@ -534,8 +534,8 @@ Allow a model to investigate Blackout through verified tools rather than halluci
 3. Expose only read operations initially, then add simulator-mediated actions after validation and audit logging are complete. x
 4. Create an analyst prompt that establishes the model’s role, prohibited behavior, available tools, and requirement to cite simulator facts.-
 5. Implement the investigation flow: inspect city, identify risk, trace dependencies, request optimization, test intervention, compare outcomes, and recommend response. -
-6. Require the model to distinguish observed facts, calculated metrics, assumptions, and recommendations.
-7. Prevent the model from directly mutating city state, resource inventory, or simulation results.
+6. Require the model to distinguish observed facts, calculated metrics, assumptions, and recommendations.-
+7. Prevent the model from directly mutating city state, resource inventory, or simulation results.-
 8. Add a conversation panel with loading, tool-call, completion, refusal, and error states.
 9. Display the underlying tool activity so users can see that the agent actually investigated the city.
 10. Add evaluation fixtures for questions such as “Why is Hospital A at risk?” and “What happens if the generator goes to Shelter B instead?”

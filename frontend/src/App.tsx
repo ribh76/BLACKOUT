@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import L from "leaflet";
+import { AnalystPanel } from "./AnalystPanel";
 import { ResponsePlanPanel } from "./ResponsePlanPanel";
 import { ComparisonPanel } from "./ComparisonPanel";
 import type { Comparison } from "./ComparisonPanel";
@@ -738,6 +739,7 @@ export function App() {
           <small>highest backend simulated asset score</small>
         </div>
       </section>
+      <AnalystPanel apiUrl={apiUrl} scenarioId={SCENARIO_ID} />
       {comparison && <ComparisonPanel comparison={comparison} />}
       <ResponsePlanPanel
         cityState={planningState}
