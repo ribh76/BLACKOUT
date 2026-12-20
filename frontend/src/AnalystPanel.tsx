@@ -189,11 +189,22 @@ export function AnalystPanel({
           signal: controller.signal,
           body: JSON.stringify({
             run_id: `conversation-${globalThis.crypto?.randomUUID?.() ?? Date.now()}`,
+            question: prompt,
             method: "auto",
           }),
         },
       );
       const payload = await response.json();
+      if (record(payload)?.status === "refused") {
+        const refusal = record(payload);
+        setError(
+          typeof refusal?.message === "string"
+            ? refusal.message
+            : "That request is outside the controlled analyst scope.",
+        );
+        setPhase("refusal");
+        return;
+      }
       if (response.status === 403) {
         setPhase("refusal");
         return;
@@ -284,9 +295,8 @@ export function AnalystPanel({
           >
             <span>REQUEST REFUSED</span>
             <p>
-              I can investigate, simulate, and compare a response, but I cannot
-              apply interventions or mutate city state, resources, or simulation
-              results.
+              {error ??
+                "I can investigate, simulate, and compare a response, but I cannot apply interventions or mutate city state, resources, or simulation results."}
             </p>
           </div>
         )}

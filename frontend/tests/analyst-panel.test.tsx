@@ -253,6 +253,41 @@ test("refuses mutation requests without calling the API", async () => {
   }
 });
 
+test("renders a bounded backend refusal for unsupported questions", async () => {
+  let submittedQuestion = "";
+  const app = await mount((async (_input, init) => {
+    submittedQuestion = JSON.parse(String(init?.body)).question;
+    return response({
+      status: "refused",
+      reason_code: "unsupported_topic",
+      message:
+        "That question is outside the controlled infrastructure simulation.",
+      supported_topics: ["current infrastructure risk"],
+      activities: [],
+    });
+  }) as typeof fetch);
+  try {
+    const input =
+      app.container.querySelector<HTMLInputElement>("#analyst-question");
+    assert.ok(input);
+    await setInput(input, "Who will win the election?");
+    await click(button(app.container, "INVESTIGATE"));
+    await act(async () => Promise.resolve());
+    assert.equal(submittedQuestion, "Who will win the election?");
+    assert.equal(
+      app.container.querySelector(".analyst-panel")?.getAttribute("data-state"),
+      "refusal",
+    );
+    assert.match(
+      app.container.textContent ?? "",
+      /outside the controlled infrastructure simulation/,
+    );
+    assert.doesNotMatch(app.container.textContent ?? "", /election (will|is)/i);
+  } finally {
+    await app.cleanup();
+  }
+});
+
 test("shows a recoverable error state", async () => {
   const app = await mount(
     (async () =>

@@ -5,6 +5,7 @@ from uuid import uuid4
 
 from app.ai.analyst_schemas import (
     AnalystModelInput,
+    AnalystResponse,
     InvestigationRequest,
     InvestigationResult,
     ModelEvidenceFact,
@@ -13,6 +14,11 @@ from app.ai.analyst_schemas import (
     ToolActivity,
     ToolCitation,
     validate_model_output,
+)
+from app.ai.question_policy import (
+    QuestionAssessment,
+    assess_question,
+    bounded_refusal,
 )
 from app.ai.tool_schemas import (
     CompareScenariosResult,
@@ -114,7 +120,22 @@ class ResponseAnalyst:
             for item in plan.plan.selected_candidates
         ]
 
-    def investigate(self, options: InvestigationRequest) -> InvestigationResult:
+    def answer(self, options: InvestigationRequest) -> AnalystResponse:
+        assessment = assess_question(options.question)
+        if not assessment.supported:
+            return bounded_refusal(
+                options.question or "Unsupported question", assessment
+            )
+        return self.investigate(options, assessment)
+
+    def investigate(
+        self,
+        options: InvestigationRequest,
+        assessment: QuestionAssessment | None = None,
+    ) -> InvestigationResult:
+        assessment = assessment or QuestionAssessment(
+            supported=True, intent="response_recommendation"
+        )
         run_id = options.run_id or f"analyst-{uuid4()}"
         activities: list[ToolActivity] = []
 
@@ -129,7 +150,22 @@ class ResponseAnalyst:
         self._activity(activities, "identify_risk", risk)
         if not risk.ranking.nodes:
             raise InvestigationError("Risk ranking did not return any infrastructure")
-        focus = risk.ranking.nodes[0]
+        focus = (
+            next(
+                (
+                    item
+                    for item in risk.ranking.nodes
+                    if item.node_id == assessment.target_node_id
+                ),
+                None,
+            )
+            if assessment.target_node_id
+            else risk.ranking.nodes[0]
+        )
+        if focus is None:
+            raise InvestigationError(
+                "The question target was not present in the validated risk ranking"
+            )
 
         inspected = self._execute(
             "inspect_node",
@@ -169,13 +205,30 @@ class ResponseAnalyst:
         )
         self._activity(activities, "optimize_resources", optimized)
 
-        interventions = self._manual_interventions(optimized)
+        interventions = (
+            [
+                {
+                    "id": f"question:generator:{assessment.target_node_id}",
+                    "type": assessment.intervention_type,
+                    "target_node_id": assessment.target_node_id,
+                    "start_time": city.source_timestamp.isoformat(),
+                }
+            ]
+            if assessment.intent == "alternative_intervention"
+            and assessment.target_node_id
+            and assessment.intervention_type
+            else self._manual_interventions(optimized)
+        )
         if not interventions:
-            model_input, recommendation = self._no_plan_recommendation(risk, optimized)
+            model_input, recommendation = self._no_plan_recommendation(
+                risk, optimized, focus.node_id
+            )
             return InvestigationResult(
                 run_id=run_id,
                 source_timestamp=city.source_timestamp,
                 status="no_viable_plan",
+                question=options.question,
+                question_intent=assessment.intent or "response_recommendation",
                 focus_node_id=focus.node_id,
                 activities=activities,
                 model_input=model_input,
@@ -197,12 +250,20 @@ class ResponseAnalyst:
         self._activity(activities, "compare_outcomes", compared)
 
         model_input, recommendation = self._recommend(
-            risk, traced, optimized, simulated, compared
+            risk,
+            traced,
+            optimized,
+            simulated,
+            compared,
+            focus_node_id=focus.node_id,
+            action_ids=[str(action["id"]) for action in interventions],
         )
         return InvestigationResult(
             run_id=run_id,
             source_timestamp=city.source_timestamp,
             status="completed",
+            question=options.question,
+            question_intent=assessment.intent or "response_recommendation",
             focus_node_id=focus.node_id,
             activities=activities,
             model_input=model_input,
@@ -210,9 +271,14 @@ class ResponseAnalyst:
         )
 
     def _no_plan_recommendation(
-        self, risk: GetRiskRankingResult, optimized: OptimizeResourcesResult
+        self,
+        risk: GetRiskRankingResult,
+        optimized: OptimizeResourcesResult,
+        focus_node_id: str,
     ) -> tuple[AnalystModelInput, ResponseRecommendation]:
-        focus = risk.ranking.nodes[0]
+        focus = next(
+            item for item in risk.ranking.nodes if item.node_id == focus_node_id
+        )
         status_fact = self._fact(
             "priority_node_status",
             "observed_fact",
@@ -290,11 +356,13 @@ class ResponseAnalyst:
         optimized: OptimizeResourcesResult,
         simulated: SimulateInterventionResult,
         compared: CompareScenariosResult,
+        focus_node_id: str,
+        action_ids: list[str],
     ) -> tuple[AnalystModelInput, ResponseRecommendation]:
-        focus = risk.ranking.nodes[0]
+        focus = next(
+            item for item in risk.ranking.nodes if item.node_id == focus_node_id
+        )
         improvement = compared.comparison.improvement
-        selected = [item.intervention for item in optimized.plan.selected_candidates]
-        action_ids = [action.id for action in selected]
         harm_reductions = (
             improvement.critical_failures,
             improvement.people_affected,
@@ -406,9 +474,9 @@ class ResponseAnalyst:
                 ),
                 self._statement(
                     "calculated_metric",
-                    f"The optimizer selected {len(selected)} action(s): "
+                    f"The investigation tested {len(action_ids)} action(s): "
                     f"{', '.join(action_ids)}.",
-                    plan_fact,
+                    simulation_fact,
                 ),
                 self._statement(
                     "calculated_metric",
@@ -429,7 +497,7 @@ class ResponseAnalyst:
                     "recommendation",
                     headline,
                     comparison_fact,
-                    plan_fact,
+                    simulation_fact,
                 ),
                 self._statement(
                     "assumption",

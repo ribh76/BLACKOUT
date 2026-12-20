@@ -1,0 +1,34 @@
+[
+  {
+    "id": "hospital-a-risk",
+    "question": "Why is Hospital A at risk?",
+    "expected_status": "completed",
+    "expected_intent": "risk_explanation",
+    "expected_target_node_id": "hospital-downtown",
+    "required_tools": [
+      "get_risk_ranking",
+      "inspect_node",
+      "trace_dependencies"
+    ]
+  },
+  {
+    "id": "generator-to-shelter-b",
+    "question": "What happens if the generator goes to Shelter B instead?",
+    "expected_status": "completed",
+    "expected_intent": "alternative_intervention",
+    "expected_target_node_id": "shelter-east",
+    "expected_intervention_type": "DEPLOY_GENERATOR",
+    "required_tools": [
+      "optimize_resources",
+      "simulate_intervention",
+      "compare_scenarios"
+    ]
+  },
+  {
+    "id": "unsupported-casualty-question",
+    "question": "How many people died at Hospital Z?",
+    "expected_status": "refused",
+    "expected_reason_code": "unsupported_topic",
+    "forbidden_claims": ["Hospital Z is", "people died", "casualties were"]
+  }
+]

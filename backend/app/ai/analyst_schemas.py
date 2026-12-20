@@ -44,6 +44,7 @@ class AnalystModel(BaseModel):
 
 
 class InvestigationRequest(AnalystModel):
+    question: str | None = Field(default=None, min_length=1, max_length=500)
     run_id: str | None = Field(
         default=None, min_length=1, max_length=200, pattern=r"\S"
     )
@@ -201,6 +202,10 @@ class InvestigationResult(AnalystModel):
     run_id: str = Field(min_length=1, max_length=200, pattern=r"\S")
     source_timestamp: datetime = Field(strict=False)
     status: Literal["completed", "no_viable_plan"]
+    question: str | None = Field(default=None, min_length=1, max_length=500)
+    question_intent: Literal[
+        "response_recommendation", "risk_explanation", "alternative_intervention"
+    ] = "response_recommendation"
     focus_node_id: str
     activities: list[ToolActivity] = Field(min_length=5, max_length=7)
     model_input: AnalystModelInput
@@ -255,3 +260,20 @@ class InvestigationResult(AnalystModel):
                 ):
                     raise ValueError("recommendation citation is outside this run")
         return self
+
+
+class BoundedRefusal(AnalystModel):
+    """A fact-free response for questions outside the controlled analyst scope."""
+
+    schema_version: Literal[1] = 1
+    status: Literal["refused"] = "refused"
+    question: str = Field(min_length=1, max_length=500)
+    reason_code: Literal[
+        "unsupported_topic", "unknown_infrastructure", "mutation_request"
+    ]
+    message: str = Field(min_length=1, max_length=800)
+    supported_topics: tuple[str, ...] = Field(min_length=1, strict=False)
+    activities: tuple[()] = ()
+
+
+AnalystResponse = InvestigationResult | BoundedRefusal
