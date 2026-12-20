@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.ai.factory import create_ai_provider
+from app.ai.tools import ControlledToolRegistry
 from app.api.counterfactual import router as counterfactual_router
 from app.api.health import router as health_router
 from app.api.infrastructure import router as infrastructure_router
@@ -32,6 +33,9 @@ async def lifespan(application: FastAPI):
     )
     application.state.scenario_store = ScenarioStore(
         load_scenario(city), city, dependencies.edges
+    )
+    application.state.ai_tools = ControlledToolRegistry(
+        application.state.scenario_store
     )
     application.state.optimization_runs = OptimizationRunStore(
         Path(os.getenv("BLACKOUT_OPTIMIZATION_DB", str(DEFAULT_HISTORY_PATH)))

@@ -511,8 +511,8 @@ Make Blackout independent of any one model vendor while keeping all core outcome
 6. Keep prompts, model names, temperature, timeouts, and token limits in configuration rather than scattered through routes.-
 7. Add retry, timeout, malformed-output, and provider-unavailable handling with user-facing exceptions instead of deterministic fallback responses.-
 8. Log provider name, request purpose, latency, status, and run ID without logging secrets or unnecessary sensitive content.-
-9. Add tests using a fake provider so the application can be tested without consuming API credits.
-10. Verify that disabling AI does not disable simulation, risk scoring, optimization, counterfactual replay, or the public demo.
+9. Add tests using a fake provider so the application can be tested without consuming API credits. -
+10. Verify that disabling AI does not disable simulation, risk scoring, optimization, counterfactual replay, or the public demo. -
 
 ### Exit condition
 
@@ -529,8 +529,8 @@ Allow a model to investigate Blackout through verified tools rather than halluci
 
 ### Actions
 
-1. Define controlled tools: `get_city_status`, `inspect_node`, `trace_dependencies`, `get_risk_ranking`, `optimize_resources`, `simulate_intervention`, and `compare_scenarios`.
-2. Make every tool return structured, schema-validated data with a run ID and source timestamp.
+1. Define controlled tools: `get_city_status`, `inspect_node`, `trace_dependencies`, `get_risk_ranking`, `optimize_resources`, `simulate_intervention`, and `compare_scenarios`. -
+2. Make every tool return structured, schema-validated data with a run ID and source timestamp.-
 3. Expose only read operations initially, then add simulator-mediated actions after validation and audit logging are complete.
 4. Create an analyst prompt that establishes the model’s role, prohibited behavior, available tools, and requirement to cite simulator facts.
 5. Implement the investigation flow: inspect city, identify risk, trace dependencies, request optimization, test intervention, compare outcomes, and recommend response.

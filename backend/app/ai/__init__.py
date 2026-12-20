@@ -7,6 +7,7 @@ from app.ai.fallback import DeterministicFallbackProvider
 from app.ai.nebius_nemotron import NebiusNemotronProvider
 from app.ai.provider import AIProvider
 from app.ai.resilience import ResilientAIProvider
+from app.ai.tools import CONTROLLED_TOOLS, ControlledToolRegistry
 
 __all__ = [
     "AIProvider",
@@ -15,5 +16,7 @@ __all__ = [
     "FakeAIProvider",
     "NebiusNemotronProvider",
     "ResilientAIProvider",
+    "CONTROLLED_TOOLS",
+    "ControlledToolRegistry",
     "create_ai_provider",
 ]
