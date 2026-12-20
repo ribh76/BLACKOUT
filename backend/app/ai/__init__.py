@@ -1,5 +1,7 @@
 """Provider-independent application intelligence contracts."""
 
+from app.ai.analyst import ResponseAnalyst
+from app.ai.analyst_schemas import InvestigationRequest, InvestigationResult
 from app.ai.anthropic import AnthropicProvider
 from app.ai.config import ANALYST_SYSTEM_PROMPT
 from app.ai.factory import create_ai_provider
@@ -17,6 +19,9 @@ __all__ = [
     "DeterministicFallbackProvider",
     "FakeAIProvider",
     "NebiusNemotronProvider",
+    "InvestigationRequest",
+    "InvestigationResult",
+    "ResponseAnalyst",
     "ResilientAIProvider",
     "CONTROLLED_TOOLS",
     "ControlledToolRegistry",

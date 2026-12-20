@@ -533,7 +533,7 @@ Allow a model to investigate Blackout through verified tools rather than halluci
 2. Make every tool return structured, schema-validated data with a run ID and source timestamp.-
 3. Expose only read operations initially, then add simulator-mediated actions after validation and audit logging are complete. x
 4. Create an analyst prompt that establishes the model’s role, prohibited behavior, available tools, and requirement to cite simulator facts.-
-5. Implement the investigation flow: inspect city, identify risk, trace dependencies, request optimization, test intervention, compare outcomes, and recommend response.
+5. Implement the investigation flow: inspect city, identify risk, trace dependencies, request optimization, test intervention, compare outcomes, and recommend response. -
 6. Require the model to distinguish observed facts, calculated metrics, assumptions, and recommendations.
 7. Prevent the model from directly mutating city state, resource inventory, or simulation results.
 8. Add a conversation panel with loading, tool-call, completion, refusal, and error states.

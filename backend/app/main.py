@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.ai.factory import create_ai_provider
 from app.ai.tools import ControlledToolRegistry
+from app.api.analyst import router as analyst_router
 from app.api.counterfactual import router as counterfactual_router
 from app.api.health import router as health_router
 from app.api.infrastructure import router as infrastructure_router
@@ -60,6 +61,7 @@ app.include_router(health_router, prefix="/api")
 app.include_router(infrastructure_router, prefix="/api")
 app.include_router(scenarios_router, prefix="/api")
 app.include_router(risk_router, prefix="/api")
+app.include_router(analyst_router, prefix="/api")
 
 app.include_router(optimization_router, prefix="/api")
 app.include_router(counterfactual_router, prefix="/api")
