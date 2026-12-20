@@ -3,9 +3,20 @@
 import json
 from typing import Any, TypeVar
 
-from anthropic import AsyncAnthropic
+from anthropic import (
+    APIConnectionError,
+    APIStatusError,
+    APITimeoutError,
+    AsyncAnthropic,
+)
+from pydantic import ValidationError
 
 from app.ai.config import AIPromptConfig, AIRequestConfig
+from app.ai.errors import (
+    AIProviderMalformedOutputError,
+    AIProviderTimeoutError,
+    AIProviderUnavailableError,
+)
 from app.ai.provider import AIProvider
 from app.ai.schemas import (
     AIModel,
@@ -22,7 +33,7 @@ from app.ai.schemas import (
 OutputT = TypeVar("OutputT", bound=AIModel)
 
 
-class AnthropicProviderResponseError(RuntimeError):
+class AnthropicProviderResponseError(AIProviderMalformedOutputError):
     """Anthropic returned no validated structured response."""
 
 
@@ -64,19 +75,33 @@ class AnthropicProvider(AIProvider):
             separators=(",", ":"),
             sort_keys=True,
         )
-        response = await self.client.messages.parse(
-            model=self.request_config.model,
-            max_tokens=self.request_config.max_tokens,
-            system=self.prompts.system,
-            messages=[{"role": "user", "content": payload}],
-            output_format=output_type,
-        )
+        try:
+            response = await self.client.messages.parse(
+                model=self.request_config.model,
+                max_tokens=self.request_config.max_tokens,
+                system=self.prompts.system,
+                messages=[{"role": "user", "content": payload}],
+                output_format=output_type,
+            )
+        except APITimeoutError as exc:
+            raise AIProviderTimeoutError("Anthropic request timed out") from exc
+        except (APIConnectionError, APIStatusError) as exc:
+            raise AIProviderUnavailableError("Anthropic is unavailable") from exc
+        except (json.JSONDecodeError, ValidationError) as exc:
+            raise AIProviderMalformedOutputError(
+                "Anthropic returned malformed structured output"
+            ) from exc
         parsed = response.parsed_output
         if parsed is None:
             raise AnthropicProviderResponseError(
                 f"Anthropic returned no structured output for {purpose}"
             )
-        return output_type.model_validate(parsed)
+        try:
+            return output_type.model_validate(parsed)
+        except ValidationError as exc:
+            raise AIProviderMalformedOutputError(
+                "Anthropic returned malformed structured output"
+            ) from exc
 
     async def analyze_scenario(
         self, request: ScenarioAnalysisInput

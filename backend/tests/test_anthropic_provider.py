@@ -6,12 +6,16 @@ from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
+from anthropic import APITimeoutError
+from httpx2 import Request
 
 from app.ai.anthropic import (
     AnthropicProvider,
     AnthropicProviderResponseError,
 )
 from app.ai.factory import AIProviderConfigurationError, create_ai_provider
+from app.ai.fallback import DeterministicFallbackProvider
+from app.ai.resilience import ResilientAIProvider
 from app.ai.schemas import (
     AlertGenerationInput,
     AlertGenerationOutput,
@@ -45,6 +49,7 @@ def configuration(**updates) -> Settings:
         "ai_max_tokens": 512,
         "ai_timeout_seconds": 3.0,
         "ai_max_retries": 0,
+        "ai_fallback_enabled": True,
         "nebius_api_key": None,
         "nebius_base_url": None,
         "cors_origins": ("http://localhost:5173",),
@@ -87,12 +92,15 @@ def facts():
 
 
 class FakeMessages:
-    def __init__(self, *, empty: bool = False):
+    def __init__(self, *, empty: bool = False, error: Exception | None = None):
         self.calls = []
         self.empty = empty
+        self.error = error
 
     async def parse(self, **kwargs):
         self.calls.append(kwargs)
+        if self.error:
+            raise self.error
         if self.empty:
             return SimpleNamespace(parsed_output=None)
         output_type = kwargs["output_format"]
@@ -129,8 +137,8 @@ class FakeMessages:
 
 
 class FakeClient:
-    def __init__(self, *, empty: bool = False):
-        self.messages = FakeMessages(empty=empty)
+    def __init__(self, *, empty: bool = False, error: Exception | None = None):
+        self.messages = FakeMessages(empty=empty, error=error)
 
 
 def intervention() -> InterventionFact:
@@ -157,13 +165,16 @@ def test_environment_selects_anthropic(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_MODEL", "configured-model")
     settings = Settings.from_environment()
     provider = create_ai_provider(settings, client=FakeClient())
-    assert isinstance(provider, AnthropicProvider)
-    assert provider.model == "configured-model"
+    assert isinstance(provider, ResilientAIProvider)
+    assert isinstance(provider.primary, AnthropicProvider)
+    assert provider.primary.model == "configured-model"
 
 
 def test_factory_rejects_missing_key_and_unknown_provider():
     with pytest.raises(AIProviderConfigurationError, match="ANTHROPIC_API_KEY"):
-        create_ai_provider(configuration(anthropic_api_key=None))
+        create_ai_provider(
+            configuration(anthropic_api_key=None, ai_fallback_enabled=False)
+        )
     with pytest.raises(AIProviderConfigurationError, match="Unsupported"):
         create_ai_provider(configuration(ai_provider="unknown"))
 
@@ -250,6 +261,40 @@ async def _run_operations(provider, analysis, explanations, alerts):
 
 
 def test_missing_parsed_output_is_rejected(facts):
-    provider = create_ai_provider(configuration(), client=FakeClient(empty=True))
+    provider = create_ai_provider(
+        configuration(ai_fallback_enabled=False), client=FakeClient(empty=True)
+    )
     with pytest.raises(AnthropicProviderResponseError, match="scenario_analysis"):
         asyncio.run(provider.analyze_scenario(ScenarioAnalysisInput(state=facts)))
+
+
+def test_timeout_and_malformed_output_use_same_deterministic_fallback(facts):
+    timeout = APITimeoutError(Request("POST", "https://api.anthropic.test"))
+    timeout_provider = create_ai_provider(
+        configuration(), client=FakeClient(error=timeout)
+    )
+    malformed_provider = create_ai_provider(
+        configuration(), client=FakeClient(empty=True)
+    )
+    request = ScenarioAnalysisInput(state=facts)
+    timed_out = asyncio.run(timeout_provider.analyze_scenario(request))
+    malformed = asyncio.run(malformed_provider.analyze_scenario(request))
+    repeated = asyncio.run(timeout_provider.analyze_scenario(request))
+    assert timed_out == malformed == repeated
+    assert "2 nodes" in timed_out.summary
+    assert "2 impaired nodes" in timed_out.summary
+
+
+def test_unavailable_provider_and_missing_credentials_use_fallback(facts):
+    unavailable = create_ai_provider(configuration(ai_provider="nebius"))
+    missing_credentials = create_ai_provider(
+        configuration(anthropic_api_key=None)
+    )
+    assert isinstance(unavailable, ResilientAIProvider)
+    assert isinstance(missing_credentials, DeterministicFallbackProvider)
+    request = AlertGenerationInput(state=facts, maximum_alerts=1)
+    first = asyncio.run(unavailable.generate_alerts(request))
+    second = asyncio.run(unavailable.generate_alerts(request))
+    assert first == second
+    assert len(first.alerts) == 1
+    assert first.alerts[0].node_ids == ["substation-1"]

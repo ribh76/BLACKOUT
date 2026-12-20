@@ -35,6 +35,18 @@ class AIPromptConfig:
             raise ValueError(f"No AI prompt configured for {purpose!r}") from exc
 
 
+@dataclass(frozen=True)
+class AIFallbackConfig:
+    analysis_summary: str
+    cascade_explanation: str
+    intervention_explanation: str
+    response_plan_explanation: str
+    evidence_statement: str
+    uncertainty: str
+    alert_headline: str
+    alert_message: str
+
+
 AI_PROMPTS = AIPromptConfig(
     system="""You are Blackout's infrastructure response analyst.
 Use only facts in the supplied JSON. Never invent assets, events, metrics, causes,
@@ -63,5 +75,33 @@ structured output and no additional text.""",
                 "state."
             ),
         }
+    ),
+)
+
+AI_FALLBACKS = AIFallbackConfig(
+    analysis_summary=(
+        "AI analysis is unavailable. Deterministic state: {node_count} nodes, "
+        "{impaired_count} impaired nodes, and {risk_count} calculated risk scores."
+    ),
+    cascade_explanation=(
+        "AI explanation is unavailable. The supplied deterministic cascade from "
+        "{source_node_id} contains {step_count} recorded dependency steps."
+    ),
+    intervention_explanation=(
+        "AI explanation is unavailable. Intervention {intervention_id} targets "
+        "{target_node_id} with {effect_count} supplied deterministic effects."
+    ),
+    response_plan_explanation=(
+        "AI explanation is unavailable. The deterministic plan contains "
+        "{action_count} actions over a {horizon_minutes}-minute horizon."
+    ),
+    evidence_statement=(
+        "This fallback uses only the validated deterministic input supplied by "
+        "Blackout."
+    ),
+    uncertainty="No model-generated inference is included in this fallback.",
+    alert_headline="{node_name}: {status}",
+    alert_message=(
+        "Deterministic state reports {node_name} ({node_id}) as {status}."
     ),
 )

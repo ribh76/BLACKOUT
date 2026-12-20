@@ -2,6 +2,18 @@ import os
 from dataclasses import dataclass
 
 
+def _environment_bool(name: str, default: bool) -> bool:
+    value = os.getenv(name)
+    if value is None:
+        return default
+    normalized = value.strip().lower()
+    if normalized in {"1", "true", "yes", "on"}:
+        return True
+    if normalized in {"0", "false", "no", "off"}:
+        return False
+    raise ValueError(f"{name} must be a boolean value")
+
+
 @dataclass(frozen=True)
 class Settings:
     environment: str
@@ -11,6 +23,7 @@ class Settings:
     ai_max_tokens: int
     ai_timeout_seconds: float
     ai_max_retries: int
+    ai_fallback_enabled: bool
     nebius_api_key: str | None
     nebius_base_url: str | None
     cors_origins: tuple[str, ...]
@@ -25,6 +38,7 @@ class Settings:
             ai_max_tokens=int(os.getenv("AI_MAX_TOKENS", "2048")),
             ai_timeout_seconds=float(os.getenv("AI_TIMEOUT_SECONDS", "30")),
             ai_max_retries=int(os.getenv("AI_MAX_RETRIES", "2")),
+            ai_fallback_enabled=_environment_bool("AI_FALLBACK_ENABLED", True),
             nebius_api_key=os.getenv("NEBIUS_API_KEY") or None,
             nebius_base_url=os.getenv("NEBIUS_BASE_URL") or None,
             cors_origins=tuple(

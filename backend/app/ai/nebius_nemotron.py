@@ -2,6 +2,7 @@
 
 from typing import Any, NoReturn
 
+from app.ai.errors import AIProviderUnavailableError
 from app.ai.provider import AIProvider
 from app.ai.schemas import (
     AlertGenerationInput,
@@ -15,7 +16,7 @@ from app.ai.schemas import (
 )
 
 
-class NebiusNemotronProviderUnavailableError(RuntimeError):
+class NebiusNemotronProviderUnavailableError(AIProviderUnavailableError):
     """The Nebius transport has not been connected yet."""
 
 
