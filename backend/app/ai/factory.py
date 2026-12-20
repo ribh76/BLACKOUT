@@ -4,7 +4,7 @@ from typing import Any
 
 from app.ai.anthropic import AnthropicProvider
 from app.ai.config import AI_FALLBACKS, AI_PROMPTS, AIRequestConfig
-from app.ai.fallback import DeterministicFallbackProvider
+from app.ai.fallback import DeterministicFallbackProvider, UnavailableAIProvider
 from app.ai.nebius_nemotron import NebiusNemotronProvider
 from app.ai.provider import AIProvider
 from app.ai.resilience import ResilientAIProvider
@@ -20,13 +20,14 @@ def create_ai_provider(
 ) -> AIProvider:
     fallback = DeterministicFallbackProvider(AI_FALLBACKS)
 
-    def with_fallback(primary: AIProvider) -> AIProvider:
-        if configuration.ai_fallback_enabled:
-            return ResilientAIProvider(primary, fallback)
-        return primary
+    def with_resilience(primary: AIProvider) -> AIProvider:
+        configured_fallback = (
+            fallback if configuration.ai_fallback_enabled else None
+        )
+        return ResilientAIProvider(primary, configured_fallback)
 
     if configuration.ai_provider in {"nebius", "nebius_nemotron"}:
-        return with_fallback(
+        return with_resilience(
             NebiusNemotronProvider(
                 api_key=configuration.nebius_api_key,
                 base_url=configuration.nebius_base_url,
@@ -36,11 +37,11 @@ def create_ai_provider(
     if configuration.ai_provider == "anthropic":
         if not configuration.anthropic_api_key:
             if configuration.ai_fallback_enabled:
-                return fallback
+                return with_resilience(UnavailableAIProvider("anthropic"))
             raise AIProviderConfigurationError(
                 "ANTHROPIC_API_KEY is required when AI_PROVIDER=anthropic"
             )
-        return with_fallback(
+        return with_resilience(
             AnthropicProvider(
                 api_key=configuration.anthropic_api_key,
                 request_config=AIRequestConfig(

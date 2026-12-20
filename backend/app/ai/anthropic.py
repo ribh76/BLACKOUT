@@ -38,6 +38,8 @@ class AnthropicProviderResponseError(AIProviderMalformedOutputError):
 
 
 class AnthropicProvider(AIProvider):
+    provider_name = "anthropic"
+
     def __init__(
         self,
         *,
@@ -70,7 +72,7 @@ class AnthropicProvider(AIProvider):
             {
                 "purpose": purpose,
                 "task": self.prompts.task_for(purpose),
-                "input": request.model_dump(mode="json"),
+                "input": request.model_dump(mode="json", exclude={"run_id"}),
             },
             separators=(",", ":"),
             sort_keys=True,

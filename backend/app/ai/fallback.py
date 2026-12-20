@@ -1,6 +1,9 @@
 """Deterministic, provider-neutral responses for recoverable AI failures."""
 
+from typing import NoReturn
+
 from app.ai.config import AIFallbackConfig
+from app.ai.errors import AIProviderUnavailableError
 from app.ai.provider import AIProvider
 from app.ai.schemas import (
     Alert,
@@ -18,6 +21,8 @@ from app.models.infrastructure import NodeStatus
 
 
 class DeterministicFallbackProvider(AIProvider):
+    provider_name = "deterministic_fallback"
+
     def __init__(self, configuration: AIFallbackConfig) -> None:
         self.configuration = configuration
 
@@ -128,3 +133,38 @@ class DeterministicFallbackProvider(AIProvider):
                 for node in ranked[: request.maximum_alerts]
             ]
         )
+
+
+class UnavailableAIProvider(AIProvider):
+    """Represent a selected provider that cannot be constructed or reached."""
+
+    def __init__(self, provider_name: str) -> None:
+        self.provider_name = provider_name
+
+    def _unavailable(self) -> NoReturn:
+        raise AIProviderUnavailableError("Configured AI provider is unavailable")
+
+    async def analyze_scenario(
+        self, request: ScenarioAnalysisInput
+    ) -> ScenarioAnalysisOutput:
+        self._unavailable()
+
+    async def explain_cascade(
+        self, request: CascadeExplanationInput
+    ) -> ExplanationOutput:
+        self._unavailable()
+
+    async def explain_intervention(
+        self, request: InterventionExplanationInput
+    ) -> ExplanationOutput:
+        self._unavailable()
+
+    async def explain_response_plan(
+        self, request: ResponsePlanExplanationInput
+    ) -> ExplanationOutput:
+        self._unavailable()
+
+    async def generate_alerts(
+        self, request: AlertGenerationInput
+    ) -> AlertGenerationOutput:
+        self._unavailable()

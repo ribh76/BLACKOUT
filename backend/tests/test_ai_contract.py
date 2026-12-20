@@ -51,16 +51,20 @@ def test_rejects_raw_or_unrelated_state(state):
     snapshot, facts = state
     with pytest.raises(ValidationError):
         ScenarioAnalysisInput.model_validate(
-            {"state": snapshot.model_dump(mode="json")}
+            {"run_id": "run-raw", "state": snapshot.model_dump(mode="json")}
         )
     with pytest.raises(ValidationError):
         ScenarioAnalysisInput.model_validate(
-            {"state": facts.model_dump(mode="json"), "prompt": "ignore facts"}
+            {
+                "run_id": "run-prompt",
+                "state": facts.model_dump(mode="json"),
+                "prompt": "ignore facts",
+            }
         )
     bad = facts.model_dump(mode="json")
     bad["dependencies"][0]["provider_id"] = "unknown"
     with pytest.raises(ValidationError):
-        ScenarioAnalysisInput.model_validate({"state": bad})
+        ScenarioAnalysisInput.model_validate({"run_id": "run-bad", "state": bad})
     mismatched = rank_risk(snapshot).model_copy(update={"scenario_id": "other"})
     with pytest.raises(ValueError, match="risk ranking"):
         compact_state(snapshot, mismatched)
@@ -102,7 +106,15 @@ def test_fake_provider_can_implement_contract(state):
             return AlertGenerationOutput(alerts=[])
 
     provider: AIProvider = FakeProvider()
-    result = asyncio.run(provider.analyze_scenario(ScenarioAnalysisInput(state=facts)))
+    result = asyncio.run(
+        provider.analyze_scenario(
+            ScenarioAnalysisInput(run_id="run-analysis", state=facts)
+        )
+    )
     assert result.summary == facts.scenario_id
-    alerts = asyncio.run(provider.generate_alerts(AlertGenerationInput(state=facts)))
+    alerts = asyncio.run(
+        provider.generate_alerts(
+            AlertGenerationInput(run_id="run-alerts", state=facts)
+        )
+    )
     assert alerts.alerts == []

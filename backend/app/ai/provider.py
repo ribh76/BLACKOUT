@@ -17,6 +17,8 @@ from app.ai.schemas import (
 class AIProvider(ABC):
     """Async provider boundary for validated facts."""
 
+    provider_name = "unknown"
+
     @abstractmethod
     async def analyze_scenario(
         self, request: ScenarioAnalysisInput

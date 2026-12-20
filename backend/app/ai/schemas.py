@@ -18,6 +18,12 @@ class AIModel(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
 
+class AIRequest(AIModel):
+    """Request metadata kept outside provider prompt content."""
+
+    run_id: str = Field(min_length=1, max_length=200, pattern=r"\S")
+
+
 class NodeFact(AIModel):
     id: str = Field(min_length=1, max_length=100)
     name: str = Field(min_length=1, max_length=120)
@@ -76,7 +82,7 @@ class StateFacts(AIModel):
         return self
 
 
-class ScenarioAnalysisInput(AIModel):
+class ScenarioAnalysisInput(AIRequest):
     state: StateFacts
 
 
@@ -88,7 +94,7 @@ class CascadeStep(AIModel):
     elapsed_minutes: int = Field(ge=0)
 
 
-class CascadeExplanationInput(AIModel):
+class CascadeExplanationInput(AIRequest):
     state: StateFacts
     source_node_id: str = Field(min_length=1, max_length=100)
     steps: list[CascadeStep] = Field(max_length=30)
@@ -121,7 +127,7 @@ class EffectFact(AIModel):
     population_exposed_after: int = Field(ge=0)
 
 
-class InterventionExplanationInput(AIModel):
+class InterventionExplanationInput(AIRequest):
     state: StateFacts
     intervention: InterventionFact
     effects: list[EffectFact] = Field(max_length=30)
@@ -142,7 +148,7 @@ class OutcomeFact(AIModel):
     critical_facilities_at_risk: int = Field(ge=0)
 
 
-class ResponsePlanExplanationInput(AIModel):
+class ResponsePlanExplanationInput(AIRequest):
     state: StateFacts
     horizon_minutes: int = Field(gt=0)
     selected_actions: list[InterventionFact] = Field(max_length=30)
@@ -157,7 +163,7 @@ class ResponsePlanExplanationInput(AIModel):
         return self
 
 
-class AlertGenerationInput(AIModel):
+class AlertGenerationInput(AIRequest):
     state: StateFacts
     maximum_alerts: int = Field(default=5, ge=1, le=20)
 

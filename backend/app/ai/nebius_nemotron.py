@@ -23,6 +23,8 @@ class NebiusNemotronProviderUnavailableError(AIProviderUnavailableError):
 class NebiusNemotronProvider(AIProvider):
     """Reserve the provider seam while Nebius transport details are finalized."""
 
+    provider_name = "nebius_nemotron"
+
     def __init__(
         self,
         *,

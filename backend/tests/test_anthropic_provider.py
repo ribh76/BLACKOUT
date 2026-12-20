@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 from datetime import datetime
 from types import SimpleNamespace
 
@@ -186,6 +187,7 @@ def test_all_provider_operations_use_compact_structured_input(facts):
     explanation_requests = [
         provider.explain_cascade(
             CascadeExplanationInput(
+                run_id="run-cascade",
                 state=facts,
                 source_node_id="substation-1",
                 steps=[
@@ -201,6 +203,7 @@ def test_all_provider_operations_use_compact_structured_input(facts):
         ),
         provider.explain_intervention(
             InterventionExplanationInput(
+                run_id="run-intervention",
                 state=facts,
                 intervention=action,
                 effects=[
@@ -216,6 +219,7 @@ def test_all_provider_operations_use_compact_structured_input(facts):
         ),
         provider.explain_response_plan(
             ResponsePlanExplanationInput(
+                run_id="run-response-plan",
                 state=facts,
                 horizon_minutes=120,
                 selected_actions=[action],
@@ -235,9 +239,11 @@ def test_all_provider_operations_use_compact_structured_input(facts):
     results = asyncio.run(
         _run_operations(
             provider,
-            ScenarioAnalysisInput(state=facts),
+            ScenarioAnalysisInput(run_id="run-analysis", state=facts),
             explanation_requests,
-            AlertGenerationInput(state=facts, maximum_alerts=2),
+            AlertGenerationInput(
+                run_id="run-alerts", state=facts, maximum_alerts=2
+            ),
         )
     )
     assert isinstance(results[0], ScenarioAnalysisOutput)
@@ -249,6 +255,7 @@ def test_all_provider_operations_use_compact_structured_input(facts):
         assert call["model"] == "test-model"
         assert call["max_tokens"] == 512
         assert "prompt" not in payload
+        assert "run_id" not in payload["input"]
         assert "event_history" not in payload["input"]["state"]
 
 
@@ -265,10 +272,16 @@ def test_missing_parsed_output_is_rejected(facts):
         configuration(ai_fallback_enabled=False), client=FakeClient(empty=True)
     )
     with pytest.raises(AnthropicProviderResponseError, match="scenario_analysis"):
-        asyncio.run(provider.analyze_scenario(ScenarioAnalysisInput(state=facts)))
+        asyncio.run(
+            provider.analyze_scenario(
+                ScenarioAnalysisInput(run_id="run-malformed", state=facts)
+            )
+        )
 
 
-def test_timeout_and_malformed_output_use_same_deterministic_fallback(facts):
+def test_timeout_and_malformed_output_use_same_deterministic_fallback(
+    facts, caplog
+):
     timeout = APITimeoutError(Request("POST", "https://api.anthropic.test"))
     timeout_provider = create_ai_provider(
         configuration(), client=FakeClient(error=timeout)
@@ -276,25 +289,72 @@ def test_timeout_and_malformed_output_use_same_deterministic_fallback(facts):
     malformed_provider = create_ai_provider(
         configuration(), client=FakeClient(empty=True)
     )
-    request = ScenarioAnalysisInput(state=facts)
-    timed_out = asyncio.run(timeout_provider.analyze_scenario(request))
-    malformed = asyncio.run(malformed_provider.analyze_scenario(request))
-    repeated = asyncio.run(timeout_provider.analyze_scenario(request))
+    request = ScenarioAnalysisInput(run_id="run-fallback", state=facts)
+    with caplog.at_level(logging.INFO, logger="app.ai.requests"):
+        timed_out = asyncio.run(timeout_provider.analyze_scenario(request))
+        malformed = asyncio.run(malformed_provider.analyze_scenario(request))
+        repeated = asyncio.run(timeout_provider.analyze_scenario(request))
     assert timed_out == malformed == repeated
     assert "2 nodes" in timed_out.summary
     assert "2 impaired nodes" in timed_out.summary
+    statuses = [record.status for record in caplog.records]
+    assert statuses == [
+        "fallback_timeout",
+        "fallback_malformed_output",
+        "fallback_timeout",
+    ]
 
 
-def test_unavailable_provider_and_missing_credentials_use_fallback(facts):
+def test_unavailable_provider_and_missing_credentials_use_fallback(facts, caplog):
     unavailable = create_ai_provider(configuration(ai_provider="nebius"))
     missing_credentials = create_ai_provider(
         configuration(anthropic_api_key=None)
     )
     assert isinstance(unavailable, ResilientAIProvider)
-    assert isinstance(missing_credentials, DeterministicFallbackProvider)
-    request = AlertGenerationInput(state=facts, maximum_alerts=1)
-    first = asyncio.run(unavailable.generate_alerts(request))
-    second = asyncio.run(unavailable.generate_alerts(request))
+    assert isinstance(missing_credentials, ResilientAIProvider)
+    assert isinstance(missing_credentials.fallback, DeterministicFallbackProvider)
+    request = AlertGenerationInput(
+        run_id="run-unavailable", state=facts, maximum_alerts=1
+    )
+    with caplog.at_level(logging.INFO, logger="app.ai.requests"):
+        first = asyncio.run(unavailable.generate_alerts(request))
+        second = asyncio.run(unavailable.generate_alerts(request))
+        missing = asyncio.run(missing_credentials.generate_alerts(request))
     assert first == second
+    assert missing == first
     assert len(first.alerts) == 1
     assert first.alerts[0].node_ids == ["substation-1"]
+    records = [
+        record for record in caplog.records if record.name == "app.ai.requests"
+    ]
+    assert [record.status for record in records] == [
+        "fallback_provider_unavailable",
+        "fallback_provider_unavailable",
+        "fallback_provider_unavailable",
+    ]
+    assert [record.provider_name for record in records] == [
+        "nebius_nemotron",
+        "nebius_nemotron",
+        "anthropic",
+    ]
+
+
+def test_request_log_contains_metadata_only(facts, caplog):
+    provider = create_ai_provider(configuration(), client=FakeClient())
+    request = ScenarioAnalysisInput(run_id="run-log-metadata", state=facts)
+    with caplog.at_level(logging.INFO, logger="app.ai.requests"):
+        asyncio.run(provider.analyze_scenario(request))
+    records = [
+        record for record in caplog.records if record.name == "app.ai.requests"
+    ]
+    assert len(records) == 1
+    record = records[0]
+    assert record.getMessage() == "ai_provider_request"
+    assert record.provider_name == "anthropic"
+    assert record.request_purpose == "scenario_analysis"
+    assert record.status == "success"
+    assert record.run_id == "run-log-metadata"
+    logged = str(record.__dict__)
+    assert "test-key" not in logged
+    assert "Substation 1" not in logged
+    assert "Current conditions are severe" not in logged
