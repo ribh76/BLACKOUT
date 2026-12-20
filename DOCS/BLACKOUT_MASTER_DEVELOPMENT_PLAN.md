@@ -505,8 +505,8 @@ Make Blackout independent of any one model vendor while keeping all core outcome
 
 1. Define an `AIProvider` interface with methods for scenario analysis, cascade explanation, intervention explanation, response-plan explanation, and alert generation.-
 2. Define provider-neutral input and output schemas; pass compact structured state rather than raw database objects or uncontrolled prompts.- 
-3. Implement an `AnthropicProvider` for early development if the available credits are approved for use.
-4. Configure provider selection with an environment variable such as `AI_PROVIDER=anthropic`.
+3. Implement an `AnthropicProvider` for early development if the available credits are approved for use.-
+4. Configure provider selection with an environment variable such as `AI_PROVIDER=anthropic`.-
 5. Add a stub or interface-compatible `NebiusNemotronProvider` so the competition integration has a clear insertion point.
 6. Keep prompts, model names, temperature, timeouts, and token limits in configuration rather than scattered through routes.
 7. Add retry, timeout, malformed-output, and provider-unavailable handling with deterministic fallback responses.
