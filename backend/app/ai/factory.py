@@ -3,6 +3,7 @@
 from typing import Any
 
 from app.ai.anthropic import AnthropicProvider
+from app.ai.config import AI_PROMPTS, AIRequestConfig
 from app.ai.nebius_nemotron import NebiusNemotronProvider
 from app.ai.provider import AIProvider
 from app.core.config import Settings, settings
@@ -28,10 +29,13 @@ def create_ai_provider(
             )
         return AnthropicProvider(
             api_key=configuration.anthropic_api_key,
-            model=configuration.anthropic_model,
-            max_tokens=configuration.ai_max_tokens,
-            timeout_seconds=configuration.ai_timeout_seconds,
-            max_retries=configuration.ai_max_retries,
+            request_config=AIRequestConfig(
+                model=configuration.anthropic_model,
+                max_tokens=configuration.ai_max_tokens,
+                timeout_seconds=configuration.ai_timeout_seconds,
+                max_retries=configuration.ai_max_retries,
+            ),
+            prompts=AI_PROMPTS,
             client=client,
         )
     raise AIProviderConfigurationError(

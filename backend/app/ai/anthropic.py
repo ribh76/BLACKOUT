@@ -5,6 +5,7 @@ from typing import Any, TypeVar
 
 from anthropic import AsyncAnthropic
 
+from app.ai.config import AIPromptConfig, AIRequestConfig
 from app.ai.provider import AIProvider
 from app.ai.schemas import (
     AIModel,
@@ -20,32 +21,6 @@ from app.ai.schemas import (
 
 OutputT = TypeVar("OutputT", bound=AIModel)
 
-SYSTEM_PROMPT = """You are Blackout's infrastructure response analyst.
-Use only facts in the supplied JSON. Never invent assets, events, metrics, causes,
-or outcomes. Distinguish observed facts from interpretation. Keep evidence tied to
-the supplied node IDs and state uncertainty explicitly. Return the requested
-structured output and no additional text."""
-
-TASKS = {
-    "scenario_analysis": (
-        "Analyze current infrastructure conditions, highest risks, and likely "
-        "operational consequences."
-    ),
-    "cascade_explanation": (
-        "Explain the supplied dependency cascade in causal order."
-    ),
-    "intervention_explanation": (
-        "Explain the supplied intervention, its measured effects, and limitations."
-    ),
-    "response_plan_explanation": (
-        "Explain why the supplied response plan helps, including tradeoffs and "
-        "remaining risk."
-    ),
-    "alert_generation": (
-        "Generate concise operational alerts from the supplied current state."
-    ),
-}
-
 
 class AnthropicProviderResponseError(RuntimeError):
     """Anthropic returned no validated structured response."""
@@ -56,25 +31,23 @@ class AnthropicProvider(AIProvider):
         self,
         *,
         api_key: str,
-        model: str,
-        max_tokens: int,
-        timeout_seconds: float,
-        max_retries: int,
+        request_config: AIRequestConfig,
+        prompts: AIPromptConfig,
         client: Any | None = None,
     ) -> None:
         if not api_key.strip():
             raise ValueError("Anthropic API key cannot be blank")
-        if not model.strip():
-            raise ValueError("Anthropic model cannot be blank")
-        if max_tokens <= 0 or timeout_seconds <= 0 or max_retries < 0:
-            raise ValueError("Anthropic runtime limits are invalid")
-        self.model = model
-        self.max_tokens = max_tokens
+        self.request_config = request_config
+        self.prompts = prompts
         self.client = client or AsyncAnthropic(
             api_key=api_key,
-            timeout=timeout_seconds,
-            max_retries=max_retries,
+            timeout=request_config.timeout_seconds,
+            max_retries=request_config.max_retries,
         )
+
+    @property
+    def model(self) -> str:
+        return self.request_config.model
 
     async def _request(
         self,
@@ -85,16 +58,16 @@ class AnthropicProvider(AIProvider):
         payload = json.dumps(
             {
                 "purpose": purpose,
-                "task": TASKS[purpose],
+                "task": self.prompts.task_for(purpose),
                 "input": request.model_dump(mode="json"),
             },
             separators=(",", ":"),
             sort_keys=True,
         )
         response = await self.client.messages.parse(
-            model=self.model,
-            max_tokens=self.max_tokens,
-            system=SYSTEM_PROMPT,
+            model=self.request_config.model,
+            max_tokens=self.request_config.max_tokens,
+            system=self.prompts.system,
             messages=[{"role": "user", "content": payload}],
             output_format=output_type,
         )
