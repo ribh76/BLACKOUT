@@ -9,7 +9,10 @@ import pytest
 
 from app.ai.errors import AIProviderTimeoutError
 from app.ai.factory import AIProviderConfigurationError, create_ai_provider
-from app.ai.nebius_nemotron import NebiusNemotronProvider
+from app.ai.nebius_nemotron import (
+    NebiusNemotronContextLimitError,
+    NebiusNemotronProvider,
+)
 from app.ai.resilience import ResilientAIProvider
 from app.ai.schemas import (
     AlertGenerationInput,
@@ -35,6 +38,11 @@ def configuration(**updates) -> Settings:
         "nebius_api_key": "server-secret",
         "nebius_model": "test-nemotron",
         "nebius_base_url": "https://nebius.test/v1/",
+        "nebius_context_window_tokens": 1048576,
+        "nebius_max_input_tokens": 65536,
+        "nebius_max_output_tokens": 4096,
+        "nebius_timeout_seconds": 30.0,
+        "nebius_max_retries": 0,
         "cors_origins": ("http://localhost:5173",),
     }
     values.update(updates)
@@ -106,6 +114,11 @@ def test_environment_selects_nebius_model_and_endpoint(monkeypatch):
     assert isinstance(provider.primary, NebiusNemotronProvider)
     assert provider.primary.model == "configured-nemotron"
     assert provider.primary.base_url == "https://regional.nebius.test/v1/"
+    assert provider.primary.context_window_tokens == 1048576
+    assert provider.primary.max_input_tokens == 65536
+    assert provider.primary.request_config.max_tokens == 4096
+    assert provider.primary.request_config.timeout_seconds == 30.0
+    assert provider.primary.request_config.max_retries == 2
 
 
 def test_factory_requires_server_side_key():
@@ -148,13 +161,18 @@ def test_structured_request_uses_compact_input_and_validates_output(facts):
     path, payload = client.calls[0]
     assert path == "chat/completions"
     assert payload["model"] == "test-nemotron"
-    assert payload["max_tokens"] == 512
+    assert payload["max_tokens"] == 4096
+    assert payload["temperature"] == 0.0
     assert payload["response_format"]["type"] == "json_schema"
     assert payload["response_format"]["json_schema"]["strict"] is True
     compact = jsonlib.loads(payload["messages"][1]["content"])
     assert compact["purpose"] == "scenario_analysis"
     assert "run_id" not in compact["input"]
     assert "event_history" not in compact["input"]["state"]
+    assert (
+        compact["output_schema"]
+        == payload["response_format"]["json_schema"]["schema"]
+    )
     assert "server-secret" not in str(payload)
 
 
@@ -218,7 +236,7 @@ def test_rate_limit_is_retried_using_existing_retry_budget(facts):
     )
     client = SequenceClient([limited, success])
     provider = create_ai_provider(
-        configuration(ai_max_retries=1), client=client
+        configuration(nebius_max_retries=1), client=client
     )
 
     result = asyncio.run(
@@ -248,3 +266,19 @@ def test_timeout_maps_to_provider_timeout(facts):
                 ScenarioAnalysisInput(run_id="run-timeout", state=facts)
             )
         )
+
+
+def test_application_context_budget_is_enforced_before_transport(facts):
+    client = FakeClient()
+    provider = create_ai_provider(
+        configuration(nebius_max_input_tokens=100), client=client
+    )
+
+    with pytest.raises(NebiusNemotronContextLimitError):
+        asyncio.run(
+            provider.analyze_scenario(
+                ScenarioAnalysisInput(run_id="run-too-large", state=facts)
+            )
+        )
+
+    assert client.calls == []

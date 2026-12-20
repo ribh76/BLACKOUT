@@ -44,10 +44,12 @@ def create_ai_provider(
                 base_url=configuration.nebius_base_url,
                 request_config=AIRequestConfig(
                     model=configuration.nebius_model,
-                    max_tokens=configuration.ai_max_tokens,
-                    timeout_seconds=configuration.ai_timeout_seconds,
-                    max_retries=configuration.ai_max_retries,
+                    max_tokens=configuration.nebius_max_output_tokens,
+                    timeout_seconds=configuration.nebius_timeout_seconds,
+                    max_retries=configuration.nebius_max_retries,
                 ),
+                context_window_tokens=configuration.nebius_context_window_tokens,
+                max_input_tokens=configuration.nebius_max_input_tokens,
                 prompts=AI_PROMPTS,
                 client=client,
             )

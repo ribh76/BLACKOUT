@@ -27,6 +27,11 @@ class Settings:
     nebius_api_key: str | None
     nebius_model: str
     nebius_base_url: str
+    nebius_context_window_tokens: int
+    nebius_max_input_tokens: int
+    nebius_max_output_tokens: int
+    nebius_timeout_seconds: float
+    nebius_max_retries: int
     cors_origins: tuple[str, ...]
 
     @classmethod
@@ -47,6 +52,19 @@ class Settings:
             nebius_base_url=os.getenv(
                 "NEBIUS_BASE_URL", "https://api.tokenfactory.nebius.com/v1/"
             ),
+            nebius_context_window_tokens=int(
+                os.getenv("NEBIUS_CONTEXT_WINDOW_TOKENS", "1048576")
+            ),
+            nebius_max_input_tokens=int(
+                os.getenv("NEBIUS_MAX_INPUT_TOKENS", "65536")
+            ),
+            nebius_max_output_tokens=int(
+                os.getenv("NEBIUS_MAX_OUTPUT_TOKENS", "4096")
+            ),
+            nebius_timeout_seconds=float(
+                os.getenv("NEBIUS_TIMEOUT_SECONDS", "30")
+            ),
+            nebius_max_retries=int(os.getenv("NEBIUS_MAX_RETRIES", "2")),
             cors_origins=tuple(
                 origin.strip()
                 for origin in os.getenv(

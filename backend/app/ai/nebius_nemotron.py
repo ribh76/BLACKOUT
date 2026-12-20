@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import random
 from datetime import datetime
 from email.utils import parsedate_to_datetime
 from typing import Any, TypeVar
@@ -11,6 +12,7 @@ from pydantic import ValidationError
 
 from app.ai.config import AIPromptConfig, AIRequestConfig
 from app.ai.errors import (
+    AIProviderError,
     AIProviderMalformedOutputError,
     AIProviderTimeoutError,
     AIProviderUnavailableError,
@@ -36,6 +38,10 @@ class NebiusNemotronProviderResponseError(AIProviderMalformedOutputError):
     """Nebius returned no validated structured response."""
 
 
+class NebiusNemotronContextLimitError(AIProviderError):
+    """The configured application context budget would be exceeded."""
+
+
 class NebiusNemotronProvider(AIProvider):
     """Call Nemotron through Nebius's OpenAI-compatible Chat Completions API."""
 
@@ -48,6 +54,8 @@ class NebiusNemotronProvider(AIProvider):
         api_key: str,
         request_config: AIRequestConfig,
         prompts: AIPromptConfig,
+        context_window_tokens: int,
+        max_input_tokens: int,
         base_url: str = DEFAULT_NEBIUS_BASE_URL,
         client: Any | None = None,
     ) -> None:
@@ -56,8 +64,16 @@ class NebiusNemotronProvider(AIProvider):
         normalized_base_url = f"{base_url.rstrip('/')}/"
         if not normalized_base_url.startswith("https://"):
             raise ValueError("Nebius base URL must use HTTPS")
+        if context_window_tokens <= 0 or max_input_tokens <= 0:
+            raise ValueError("Nebius context limits must be positive")
+        if max_input_tokens + request_config.max_tokens > context_window_tokens:
+            raise ValueError(
+                "Nebius input and output limits exceed the model context window"
+            )
         self.request_config = request_config
         self.prompts = prompts
+        self.context_window_tokens = context_window_tokens
+        self.max_input_tokens = max_input_tokens
         self.base_url = normalized_base_url
         self.client = client or httpx.AsyncClient(
             base_url=normalized_base_url,
@@ -88,7 +104,21 @@ class NebiusNemotronProvider(AIProvider):
                         return max(0.0, min(seconds, 30.0))
                     except (TypeError, ValueError, OverflowError):
                         pass
-        return min(0.5 * (2**attempt), 8.0)
+        return random.uniform(0.0, min(0.5 * (2**attempt), 8.0))
+
+    def _enforce_input_limit(self, payload: dict[str, Any]) -> None:
+        # A tokenizer would couple this provider to one model revision. UTF-8 bytes
+        # plus chat-template headroom provide a deliberately conservative estimate:
+        # this rejects well before the selected model's advertised context window.
+        token_upper_bound = len(
+            json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode(
+                "utf-8"
+            )
+        ) + 256
+        if token_upper_bound > self.max_input_tokens:
+            raise NebiusNemotronContextLimitError(
+                "Nebius request exceeds the configured input context budget"
+            )
 
     async def _post(self, payload: dict[str, Any]) -> httpx.Response:
         last_timeout: httpx.TimeoutException | None = None
@@ -130,14 +160,17 @@ class NebiusNemotronProvider(AIProvider):
         request: AIModel,
         output_type: type[OutputT],
     ) -> OutputT:
+        output_schema = output_type.model_json_schema()
         compact_input = {
             "purpose": purpose,
             "task": self.prompts.task_for(purpose),
             "input": request.model_dump(mode="json", exclude={"run_id"}),
+            "output_schema": output_schema,
         }
         payload = {
             "model": self.request_config.model,
             "max_tokens": self.request_config.max_tokens,
+            "temperature": 0.0,
             "messages": [
                 {"role": "system", "content": self.prompts.system},
                 {
@@ -151,11 +184,12 @@ class NebiusNemotronProvider(AIProvider):
                 "type": "json_schema",
                 "json_schema": {
                     "name": output_type.__name__,
-                    "schema": output_type.model_json_schema(),
+                    "schema": output_schema,
                     "strict": True,
                 },
             },
         }
+        self._enforce_input_limit(payload)
         response = await self._post(payload)
         try:
             body = response.json()

@@ -54,6 +54,11 @@ def configuration(**updates) -> Settings:
         "nebius_api_key": None,
         "nebius_model": "nvidia/Nemotron-3_5-Lightning",
         "nebius_base_url": "https://api.tokenfactory.nebius.com/v1/",
+        "nebius_context_window_tokens": 1048576,
+        "nebius_max_input_tokens": 65536,
+        "nebius_max_output_tokens": 4096,
+        "nebius_timeout_seconds": 30.0,
+        "nebius_max_retries": 2,
         "cors_origins": ("http://localhost:5173",),
     }
     values.update(updates)

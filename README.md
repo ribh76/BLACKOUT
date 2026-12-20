@@ -67,12 +67,23 @@ NEBIUS_API_KEY=<token-factory-api-key>
 # Optional overrides:
 NEBIUS_MODEL=nvidia/Nemotron-3_5-Lightning
 NEBIUS_BASE_URL=https://api.tokenfactory.nebius.com/v1/
+NEBIUS_CONTEXT_WINDOW_TOKENS=1048576
+NEBIUS_MAX_INPUT_TOKENS=65536
+NEBIUS_MAX_OUTPUT_TOKENS=4096
+NEBIUS_TIMEOUT_SECONDS=30
+NEBIUS_MAX_RETRIES=2
 ```
 
 The global Token Factory endpoint is the default. Use `NEBIUS_BASE_URL` for the
 regional URL shown by a public model endpoint or for a dedicated deployment.
 The API key is attached to outbound requests by the backend and is not included
 in application responses or request logs.
+
+The default model supports a 1M-token context, but Blackout applies a conservative
+64K input budget and a 4K output budget to bound latency and cost. Requests use a
+strict JSON Schema response format at temperature zero. Transient connection,
+timeout, HTTP 429, HTTP 529, and server failures are retried at most twice using
+`Retry-After` when supplied, otherwise jittered exponential backoff.
 
 The City view loads all infrastructure assets from the backend. It uses
 OpenStreetMap tiles by default. To use Mapbox dark tiles, set
